@@ -1,0 +1,304 @@
+\documentclass[11pt, a4paper]{article}
+
+\usepackage[margin=1.6cm, top=1.4cm, bottom=1.4cm]{geometry}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{parskip}
+\usepackage{fancyhdr}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{titlesec}
+\usepackage{bm}
+\usepackage{mathtools}
+\usepackage{graphicx}
+
+\titlespacing*{\section}{0pt}{7pt}{3pt}
+\titlespacing*{\subsection}{0pt}{5pt}{2pt}
+\titlespacing*{\subsubsection}{0pt}{4pt}{2pt}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\itshape}{\thesubsubsection.}{0.5em}{}
+
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small MTH210 -- Statistical Computing}
+\fancyhead[R]{\small Yatin Preetam Bhojwani (241211)}
+\fancyfoot[C]{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\begin{document}
+
+% ---------- TITLE ----------
+\begin{center}
+  {\LARGE \textbf{Course Project Report}} \\[3pt]
+  {\large MTH210: Statistical Computing} \\[6pt]
+  \begin{tabular}{r l @{\hspace{2cm}} r l}
+    \textbf{Name:} & Yatin Preetam Bhojwani & \textbf{Date:} & April 21, 2026 \\
+    \textbf{Roll No:} & 241211 & \textbf{Dataset:} & \texttt{fort.86} \\
+  \end{tabular}
+\end{center}
+\vspace{-2pt}
+\hrule
+\vspace{4pt}
+
+% ================================================================
+\section{Introduction and Problem Setup}
+% ================================================================
+
+We are given a random sample $x_1, x_2, \ldots, x_n$ (with $n = 35$) from the \textit{Generalized Exponential} (GE) distribution, whose probability density function is
+\begin{equation}
+  f(x;\,\alpha,\lambda) \;=\; \alpha\,\lambda\,e^{-\lambda x}\!\left(1 - e^{-\lambda x}\right)^{\!\alpha-1},
+  \quad x > 0, \;\; \alpha > 0,\;\lambda > 0,
+  \label{eq:pdf}
+\end{equation}
+and $f(x;\alpha,\lambda) = 0$ for $x \leq 0$. The corresponding cumulative distribution function (CDF) is obtained by integrating~\eqref{eq:pdf}. Using the substitution $t = 1 - e^{-\lambda x}$ (so $dt = \lambda e^{-\lambda x}\,dx$):
+\begin{equation}
+  F(x;\,\alpha,\lambda) = \int_0^x \alpha\,\lambda\,e^{-\lambda u}(1-e^{-\lambda u})^{\alpha-1}\,du
+  = \alpha\!\int_0^{1-e^{-\lambda x}} t^{\alpha-1}\,dt
+  = \left(1 - e^{-\lambda x}\right)^{\!\alpha}.
+  \label{eq:cdf}
+\end{equation}
+
+The objectives are: \textbf{(a)} compute the MLEs of $\alpha$ and $\lambda$ using the Newton--Raphson algorithm, and \textbf{(b)} construct 95\% confidence intervals for both parameters using parametric and non-parametric bootstrap methods.
+
+The dataset \texttt{fort.86} contains $n=35$ values with sample mean $\bar{x} = 1.3165$ and sample variance $s^2 = 0.8024$.
+
+% ================================================================
+\section{Derivation of the Log-Likelihood and Its Derivatives}
+% ================================================================
+
+\subsection{Likelihood and Log-Likelihood}
+
+For an i.i.d.\ sample of size $n$, the likelihood function is
+\begin{equation}
+  L(\alpha,\lambda) = \prod_{i=1}^n f(x_i;\,\alpha,\lambda)
+  = \alpha^n\,\lambda^n \exp\!\Bigl(-\lambda\sum_{i=1}^n x_i\Bigr)\prod_{i=1}^n\left(1 - e^{-\lambda x_i}\right)^{\!\alpha-1}.
+  \label{eq:lik}
+\end{equation}
+Taking the natural logarithm yields the log-likelihood:
+\begin{equation}
+  \ell(\alpha,\lambda)
+  = n\ln\alpha + n\ln\lambda - \lambda\sum_{i=1}^n x_i + (\alpha-1)\sum_{i=1}^n \ln\!\left(1 - e^{-\lambda x_i}\right).
+  \label{eq:loglik}
+\end{equation}
+We denote $w_i(\lambda) \coloneqq 1 - e^{-\lambda x_i}$ for compactness throughout.
+
+\subsection{Score (Gradient) Vector}
+
+Differentiating~\eqref{eq:loglik} with respect to $\alpha$ and $\lambda$:
+\begin{align}
+  \frac{\partial \ell}{\partial \alpha}
+  &= \frac{n}{\alpha} + \sum_{i=1}^n \ln w_i,
+  \label{eq:score_a} \\[4pt]
+  \frac{\partial \ell}{\partial \lambda}
+  &= \frac{n}{\lambda} - \sum_{i=1}^n x_i + (\alpha - 1)\sum_{i=1}^n \frac{x_i\,e^{-\lambda x_i}}{w_i}.
+  \label{eq:score_l}
+\end{align}
+In~\eqref{eq:score_l}, the chain rule gives $\frac{\partial}{\partial\lambda}\ln w_i = \frac{x_i\,e^{-\lambda x_i}}{w_i}$, since $\frac{d w_i}{d\lambda} = x_i\,e^{-\lambda x_i}$.
+
+The MLEs satisfy $\frac{\partial\ell}{\partial\alpha} = 0$ and $\frac{\partial\ell}{\partial\lambda} = 0$ simultaneously. These equations are nonlinear and cannot be solved in closed form, necessitating a numerical approach.
+
+\subsection{Hessian Matrix}
+
+The second-order partial derivatives are:
+\begin{align}
+  \frac{\partial^2\ell}{\partial\alpha^2} &= -\frac{n}{\alpha^2},
+  \label{eq:h_aa} \\[3pt]
+  \frac{\partial^2\ell}{\partial\alpha\,\partial\lambda}
+    = \frac{\partial^2\ell}{\partial\lambda\,\partial\alpha}
+  &= \sum_{i=1}^n \frac{x_i\,e^{-\lambda x_i}}{w_i},
+  \label{eq:h_al} \\[3pt]
+  \frac{\partial^2\ell}{\partial\lambda^2}
+  &= -\frac{n}{\lambda^2} - (\alpha - 1)\sum_{i=1}^n \frac{x_i^2\,e^{-\lambda x_i}}{w_i^2}.
+  \label{eq:h_ll}
+\end{align}
+
+For~\eqref{eq:h_ll}, we differentiate the third term of~\eqref{eq:score_l} using the quotient rule:
+\[
+  \frac{d}{d\lambda}\!\left(\frac{x_i\,e^{-\lambda x_i}}{w_i}\right)
+  = \frac{-x_i^2\,e^{-\lambda x_i}\,w_i - x_i\,e^{-\lambda x_i}\cdot x_i\,e^{-\lambda x_i}}{w_i^2}
+  = \frac{-x_i^2\,e^{-\lambda x_i}(w_i + e^{-\lambda x_i})}{w_i^2}
+  = \frac{-x_i^2\,e^{-\lambda x_i}}{w_i^2},
+\]
+where the last step uses $w_i + e^{-\lambda x_i} = 1$.
+
+The Hessian matrix is thus
+\begin{equation}
+  \mathbf{H} =
+  \begin{pmatrix}
+    \dfrac{\partial^2\ell}{\partial\alpha^2} & \dfrac{\partial^2\ell}{\partial\alpha\,\partial\lambda} \\[10pt]
+    \dfrac{\partial^2\ell}{\partial\lambda\,\partial\alpha} & \dfrac{\partial^2\ell}{\partial\lambda^2}
+  \end{pmatrix}.
+  \label{eq:hessian}
+\end{equation}
+
+% ================================================================
+\section{Newton--Raphson Algorithm}
+% ================================================================
+
+\subsection{Iterative Update Rule}
+
+We solve $\mathbf{g}(\alpha,\lambda) = \mathbf{0}$ (where $\mathbf{g}$ is the score vector) via the two-dimensional Newton--Raphson scheme. At iteration $k$, with current estimates $\bm{\theta}_k = (\alpha_k, \lambda_k)^\top$:
+\begin{equation}
+  \bm{\theta}_{k+1} = \bm{\theta}_k - \mathbf{H}^{-1}(\bm{\theta}_k)\,\mathbf{g}(\bm{\theta}_k).
+  \label{eq:nr_update}
+\end{equation}
+
+The Hessian inverse is computed analytically for a $2\times 2$ matrix:
+\begin{equation}
+  \mathbf{H}^{-1} = \frac{1}{H_{11}H_{22} - H_{12}^2}
+  \begin{pmatrix} H_{22} & -H_{12} \\ -H_{12} & H_{11} \end{pmatrix}.
+  \label{eq:hinv}
+\end{equation}
+
+\subsection{Choice of Initial Values via Contour Plot}
+
+Selecting good starting values is critical for convergence. Rather than relying on analytical simplifications, we adopt a \textbf{visual, grid-search approach} by constructing a contour plot of the log-likelihood surface.
+
+\textbf{Procedure.}\; We define a two-dimensional grid over the parameter space: $\alpha \in [0.5,\, 6.0]$ (150 equally spaced values) and $\lambda \in [0.2,\, 3.0]$ (150 equally spaced values), giving $150 \times 150 = 22{,}500$ grid points. At each grid point $(\alpha_i, \lambda_j)$, we evaluate the log-likelihood~\eqref{eq:loglik}. Since each evaluation involves only a sum over $n = 35$ terms, the entire grid computation is essentially instantaneous.
+
+\textbf{Selection of $(\alpha_0, \lambda_0)$.}\; The grid point $(\alpha_i^*, \lambda_j^*)$ that maximizes $\ell(\alpha_i, \lambda_j)$ is selected as the initial guess for Newton--Raphson. For our dataset:
+\begin{equation}
+  \alpha_0 = 2.345638, \qquad \lambda_0 = 1.233557,
+  \label{eq:init_contour}
+\end{equation}
+with a grid-maximum log-likelihood of $\ell(\alpha_0, \lambda_0) = -39.8669$.
+
+Figure~\ref{fig:contour} shows the contour plot, which reveals a well-defined unimodal peak in the feasible region, confirming that the likelihood surface has a unique global maximum and the MLE is well-identified. The grid-optimal point (marked with $\times$) is already very close to the true MLE, which is why Newton--Raphson converges in only 4 iterations.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.62\textwidth]{contour_loglik.pdf}
+  \caption{Contour plot of the log-likelihood $\ell(\alpha, \lambda)$ over a $150 \times 150$ grid. The $\times$ marks the grid maximum used as the initial guess for Newton--Raphson.}
+  \label{fig:contour}
+\end{figure}
+
+\subsection{Convergence Criterion and Safeguards}
+
+\textbf{Stopping rule:}\; The algorithm terminates when the $L_\infty$ norm of the parameter update drops below $\varepsilon = 10^{-8}$:
+\begin{equation}
+  \max\!\big(|\alpha_{k+1} - \alpha_k|,\; |\lambda_{k+1} - \lambda_k|\big) < 10^{-8}.
+  \label{eq:stop}
+\end{equation}
+Using $\max$ (rather than $\min$) guarantees that \textit{both} parameters have individually converged. A maximum of 500 iterations is enforced as a secondary safeguard.
+
+\textbf{Step-halving for positivity:}\; Since both parameters must lie in $(0, \infty)$, whenever a Newton step produces $\alpha_{k+1} \leq 0$ or $\lambda_{k+1} \leq 0$, we halve the step vector $\bm{\delta}$ repeatedly until both components become positive. Specifically, if $\bm{\delta} = -\mathbf{H}^{-1}\mathbf{g}$ leads to a violation, we replace $\bm{\delta} \leftarrow \bm{\delta}/2$ up to 20 times.
+
+% ================================================================
+\section{Bootstrap Methods for Confidence Intervals}
+% ================================================================
+
+Both bootstrap methods use $B = 5000$ replications with a fixed random seed (\texttt{set.seed(241211)}) for reproducibility. The 95\% confidence intervals are computed as the 2.5\textsuperscript{th} and 97.5\textsuperscript{th} percentiles of the empirical bootstrap distribution. Using $B = 5000$ (rather than the typical $B = 1000$) reduces the Monte Carlo standard error of the quantile estimates by a factor of $\approx\!\sqrt{5}$.
+
+\textbf{Note on initialization within bootstrap.}\; For each bootstrap resample, re-running the $150\times 150$ grid search would require $22{,}500 \times 5000 = 1.125\times 10^8$ log-likelihood evaluations --- computationally wasteful. Instead, we use efficient data-driven starting values for each resample: $\lambda_0^{(b)} = 1/\bar{x}^*_b$ (the exponential MLE for the resample) and $\alpha_0^{(b)} = -n/\sum_i \ln(1 - e^{-\lambda_0^{(b)} x^*_{ib}})$ (from setting $\partial\ell/\partial\alpha = 0$). The contour-plot method is reserved for the primary analysis, where visualization and a near-optimal starting point are most valuable.
+
+\subsection{Non-Parametric Bootstrap}
+
+This approach makes no distributional assumptions beyond what the observed sample provides.
+
+\begin{enumerate}[nosep, leftmargin=1.5em]
+  \item For each replication $b = 1, 2, \ldots, B$:
+  \begin{enumerate}[nosep, label=(\alph*)]
+    \item Draw a bootstrap sample $\mathbf{x}^*_b = (x^*_{1b}, \ldots, x^*_{nb})$ by sampling $n$ values from the original data $\{x_1, \ldots, x_n\}$ \textit{with replacement}.
+    \item Compute data-driven starting values for the resample: $\lambda_0^{(b)} = 1/\bar{x}^*_b$ and $\alpha_0^{(b)} = -n / \sum_i \ln(1 - e^{-\lambda_0^{(b)} x^*_{ib}})$.
+    \item Apply Newton--Raphson to $\mathbf{x}^*_b$ to obtain $(\hat\alpha^*_b,\;\hat\lambda^*_b)$.
+  \end{enumerate}
+  \item Collect all $B$ successfully converged estimates. Let $\hat\alpha^*_{(1)} \leq \cdots \leq \hat\alpha^*_{(B)}$ be the ordered values.
+  \item The 95\% CI is $\big(\hat\alpha^*_{(\lceil 0.025B\rceil)},\;\hat\alpha^*_{(\lfloor 0.975B\rfloor)}\big)$, and similarly for $\lambda$.
+\end{enumerate}
+
+By resampling from the empirical distribution, this method captures the sampling variability of the estimator without relying on the correctness of the assumed GE model.
+
+\subsection{Parametric Bootstrap}
+
+Here we assume the GE model~\eqref{eq:pdf} is correctly specified and generate synthetic data from it using the MLE parameter estimates.
+
+\textbf{Random variate generation via inverse CDF.}\; From~\eqref{eq:cdf}, the CDF is $F(x) = (1 - e^{-\lambda x})^\alpha$. Setting $U = F(X)$ with $U \sim \text{Uniform}(0,1)$ and inverting:
+\begin{equation}
+  U = \left(1 - e^{-\lambda X}\right)^\alpha
+  \;\;\Longrightarrow\;\;
+  U^{1/\alpha} = 1 - e^{-\lambda X}
+  \;\;\Longrightarrow\;\;
+  X = \frac{-\ln\!\left(1 - U^{1/\alpha}\right)}{\lambda}.
+  \label{eq:inv_cdf}
+\end{equation}
+
+\begin{enumerate}[nosep, leftmargin=1.5em]
+  \item For each replication $b = 1, 2, \ldots, B$:
+  \begin{enumerate}[nosep, label=(\alph*)]
+    \item Generate $U_1, \ldots, U_n \stackrel{\text{i.i.d.}}{\sim} \text{Uniform}(0,1)$.
+    \item Transform to GE samples using~\eqref{eq:inv_cdf} with $\alpha = \hat\alpha_{\text{MLE}}$ and $\lambda = \hat\lambda_{\text{MLE}}$.
+    \item Apply Newton--Raphson to the simulated sample to obtain $(\hat\alpha^*_b,\;\hat\lambda^*_b)$.
+  \end{enumerate}
+  \item Construct 95\% CIs from the percentiles as in the non-parametric case.
+\end{enumerate}
+
+The parametric bootstrap leverages the full model structure but its validity depends on the GE distributional assumption being correct.
+
+% ================================================================
+\section{Results}
+% ================================================================
+
+\subsection{Newton--Raphson Convergence}
+
+Starting from the contour-plot initial values $\alpha_0 = 2.3456$ and $\lambda_0 = 1.2336$ (grid-maximum log-likelihood $= -39.8669$), the algorithm converged in \textbf{4 iterations} to:
+\begin{equation}
+  \hat{\alpha}_{\text{MLE}} = 2.318294, \qquad \hat{\lambda}_{\text{MLE}} = 1.227758.
+  \label{eq:mle_vals}
+\end{equation}
+The maximized log-likelihood is $\ell(\hat\alpha, \hat\lambda) = -39.8658$, an improvement of only $0.0011$ over the grid maximum, confirming that the contour-plot initialization was already near-optimal.
+
+\subsection{Bootstrap Confidence Intervals}
+
+All 5000 replications converged successfully for both bootstrap methods. The results are summarized in Table~\ref{tab:results}.
+
+\begin{table}[h]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} l c c c @{}}
+  \toprule
+  \textbf{Parameter} & \textbf{MLE} & \textbf{Non-Parametric 95\% CI} & \textbf{Parametric 95\% CI} \\
+  \midrule
+  $\alpha$ & $2.318294$ & $(1.6596,\; 3.9647)$ & $(1.5247,\; 4.6000)$ \\[2pt]
+  $\lambda$ & $1.227758$ & $(0.9351,\; 1.7406)$ & $(0.8991,\; 1.8461)$ \\
+  \bottomrule
+\end{tabular}
+\caption{Maximum likelihood estimates and 95\% bootstrap confidence intervals ($B = 5000$).}
+\label{tab:results}
+\end{table}
+
+% ================================================================
+\section{Discussion and Observations}
+% ================================================================
+
+\begin{itemize}[nosep, leftmargin=1.5em]
+  \item \textbf{Contour-plot initialization:} The 150$\times$150 grid search placed the initial guess within $|\Delta\alpha| \approx 0.03$ and $|\Delta\lambda| \approx 0.006$ of the true MLE. This proximity reduced the Newton--Raphson iterations from the typical 5--7 (with analytical starting values) to just 4. The contour plot also provides visual confirmation that the log-likelihood has a single peak --- the MLE is a unique global maximizer.
+
+  \item \textbf{Comparison of bootstrap intervals:} The parametric bootstrap intervals are slightly wider than the non-parametric ones for both parameters. This is expected: parametric resampling generates data from the \textit{estimated} model, introducing additional variability. The non-parametric method is limited to recombinations of observed values, naturally producing tighter spreads. Both methods confirm that $\alpha$ and $\lambda$ are well-separated from zero.
+
+  \item \textbf{Robustness:} All 5000 replications converged for both bootstrap methods. The step-halving safeguard ensured parameter positivity throughout, which was occasionally triggered for extreme bootstrap resamples.
+
+  \item \textbf{Choice of $B$:} Using $B = 5000$ replications provides more stable quantile estimates than $B = 1000$, reducing the Monte Carlo standard error by a factor of $\approx\!\sqrt{5} \approx 2.24$.
+\end{itemize}
+
+% ================================================================
+\section*{Summary of Answers}
+% ================================================================
+
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{} r @{\;:\;} p{11cm} @{}}
+  \textbf{1. File number} & \texttt{fort.86} \\
+  \textbf{2. Initial guesses} & $\alpha_0 = 2.345638$ and $\lambda_0 = 1.233557$, obtained by evaluating the log-likelihood on a $150 \times 150$ grid and selecting the grid point with the highest value (see Figure~\ref{fig:contour}) \\
+  \textbf{3. Stopping criterion} & $\max\!\left(|\Delta\alpha|,\, |\Delta\lambda|\right) < 10^{-8}$\; ($L_\infty$ norm of the parameter update vector) \\
+  \textbf{4. Iterations} & 4 iterations to convergence \\
+  \textbf{5. Replications} & $B = 5000$ for both parametric and non-parametric bootstrap \\
+\end{tabular}
+
+\end{document}
